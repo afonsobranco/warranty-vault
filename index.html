@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Warranty Vault</title>
+  <meta name="description" content="Keep receipts and warranties on your phone: photos of the receipt, when each warranty ends and how long is left to return something. Stored only on your device.">
+  <meta name="theme-color" content="#f6f5f3" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#121110" media="(prefers-color-scheme: dark)">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Warranties">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <script>
+    // Apply the saved theme before first paint (key prefixed: the origin is shared with other tools).
+    try { var t = localStorage.getItem('warranty-vault-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
+  </script>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f6f5f3;
+      --surface: #ffffff;
+      --surface-2: #f1efec;
+      --border: #e7e4e0;
+      --border-strong: #d4d0ca;
+      --text: #1c1917;
+      --muted: #57534e;
+      --faint: #85807a;
+      --accent: #78716c;
+      --accent-btn: #6b645f;
+      --accent-strong: #44403c;
+      --accent-ink: #ffffff;
+      --accent-soft: rgba(120, 113, 108, 0.13);
+      --ok: #15803d;
+      --ok-soft: rgba(22, 163, 74, 0.11);
+      --warn: #b45309;
+      --warn-soft: rgba(217, 119, 6, 0.12);
+      --danger: #b91c1c;
+      --danger-soft: rgba(220, 38, 38, 0.09);
+      --shadow: 0 1px 2px rgba(28, 25, 23, 0.05), 0 1px 3px rgba(28, 25, 23, 0.06);
+      --shadow-lg: 0 14px 40px rgba(28, 25, 23, 0.2);
+      --radius: 16px;
+      --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --tabbar-h: 64px;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        color-scheme: dark;
+        --bg: #121110; --surface: #1b1a18; --surface-2: #242220; --border: #2f2c29; --border-strong: #423e3a;
+        --text: #ecebe9; --muted: #aca6a0; --faint: #7d7771;
+        --accent: #a8a29e; --accent-btn: #d6d3d1; --accent-strong: #e7e5e4; --accent-ink: #1c1917; --accent-soft: rgba(168, 162, 158, 0.15);
+        --ok: #4ade80; --ok-soft: rgba(74, 222, 128, 0.12);
+        --warn: #fbbf24; --warn-soft: rgba(251, 191, 36, 0.13);
+        --danger: #f87171; --danger-soft: rgba(248, 113, 113, 0.13);
+        --shadow: 0 1px 2px rgba(0, 0, 0, 0.45); --shadow-lg: 0 16px 44px rgba(0, 0, 0, 0.6);
+      }
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #121110; --surface: #1b1a18; --surface-2: #242220; --border: #2f2c29; --border-strong: #423e3a;
+      --text: #ecebe9; --muted: #aca6a0; --faint: #7d7771;
+      --accent: #a8a29e; --accent-btn: #d6d3d1; --accent-strong: #e7e5e4; --accent-ink: #1c1917; --accent-soft: rgba(168, 162, 158, 0.15);
+      --ok: #4ade80; --ok-soft: rgba(74, 222, 128, 0.12);
+      --warn: #fbbf24; --warn-soft: rgba(251, 191, 36, 0.13);
+      --danger: #f87171; --danger-soft: rgba(248, 113, 113, 0.13);
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.45); --shadow-lg: 0 16px 44px rgba(0, 0, 0, 0.6);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 var(--sans);
+      font-variant-numeric: tabular-nums; min-height: 100vh; min-height: 100dvh; overflow-x: hidden;
+    }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    a { color: var(--accent-strong); }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    [hidden] { display: none !important; }
+    body:has(dialog[open]) { overflow: hidden; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+    svg.i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+    .wrap {
+      max-width: 1040px; margin: 0 auto;
+      padding: max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) calc(var(--tabbar-h) + 96px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    }
+
+    /* Header */
+    header.top { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; min-height: 44px; }
+    .brand { display: flex; align-items: center; gap: 11px; min-width: 0; flex: 1; }
+    .brand > div { min-width: 0; }
+    .brand img { width: 36px; height: 36px; border-radius: 10px; flex: none; }
+    .brand h1 { font-size: 19px; line-height: 1.2; margin: 0; letter-spacing: -0.01em; }
+    .brand p { margin: 1px 0 0; color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .icon-btn {
+      display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; flex: none;
+      border: 1px solid var(--border); background: var(--surface); color: var(--muted); box-shadow: var(--shadow);
+    }
+    .icon-btn:hover { color: var(--text); border-color: var(--border-strong); }
+    .icon-btn.plain { border-color: transparent; background: transparent; box-shadow: none; }
+    .hub-link { text-decoration: none; }
+    .hub-link span { display: none; }
+
+    /* Desktop tabs (in the header) */
+    .top-tabs { display: none; gap: 4px; padding: 4px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; }
+    .top-tabs button { border: 0; background: transparent; padding: 7px 14px; border-radius: 9px; color: var(--muted); font-weight: 600; font-size: 14px; }
+    .top-tabs button[aria-current="page"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+    .btn.add-top { display: none; }
+
+    /* Bottom tab bar (phone) */
+    .tabbar {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+      display: grid; grid-template-columns: repeat(3, 1fr);
+      padding: 6px max(8px, env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+      background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border-top: 1px solid var(--border);
+    }
+    .tabbar button {
+      border: 0; background: transparent; display: flex; flex-direction: column; align-items: center; gap: 2px;
+      min-height: 52px; justify-content: center; color: var(--faint); font-size: 11.5px; font-weight: 600; border-radius: 12px;
+    }
+    .tabbar button[aria-current="page"] { color: var(--accent-strong); }
+    .tabbar button svg.i { width: 23px; height: 23px; }
+    .fab {
+      position: fixed; z-index: 21; right: max(18px, env(safe-area-inset-right)); bottom: calc(var(--tabbar-h) + 16px + env(safe-area-inset-bottom));
+      width: 58px; height: 58px; border-radius: 18px; border: 0; background: var(--accent-btn); color: var(--accent-ink);
+      display: grid; place-items: center; box-shadow: var(--shadow-lg);
+    }
+    .fab svg.i { width: 26px; height: 26px; stroke-width: 2.4; }
+
+    /* Cards */
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+    .card-pad { padding: 16px; }
+    .stack > * + * { margin-top: 14px; }
+    .card-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 10px; min-height: 30px; }
+    .card-h h2 { font-size: 16px; margin: 0; letter-spacing: -0.005em; }
+    .card-h .aside { color: var(--muted); font-size: 13px; text-align: right; }
+    .hint { color: var(--muted); font-size: 13.5px; }
+    .hint.small { font-size: 12.5px; color: var(--faint); }
+    .none { color: var(--faint); font-size: 14px; padding: 6px 0 2px; margin: 0; }
+
+    /* Stats */
+    .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: hidden; }
+    .stats > div { padding: 14px 12px; min-width: 0; }
+    .stats > div + div { border-left: 1px solid var(--border); }
+    .stats .lbl { font-size: 11.5px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; line-height: 1.25; }
+    .stats .big { font-size: clamp(20px, 6vw, 30px); font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .stats .big.money { font-size: clamp(17px, 4.8vw, 26px); }
+
+    /* Banners */
+    .banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 11px 14px; border-radius: 14px; background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); font-size: 14px; }
+    .banner > span { flex: 1 1 200px; }
+    .banner.warn { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
+    .banner .btn-row { flex: none; }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 15px; border-radius: 12px;
+      border: 1px solid var(--border-strong); background: var(--surface); font-weight: 600; font-size: 15px; white-space: nowrap; text-decoration: none; color: var(--text);
+    }
+    .btn:hover { background: var(--surface-2); }
+    .btn.primary { background: var(--accent-btn); border-color: var(--accent-btn); color: var(--accent-ink); }
+    .btn.primary:hover { filter: brightness(1.08); background: var(--accent-btn); }
+    .btn.danger { color: var(--danger); }
+    .btn.danger:hover { background: var(--danger-soft); }
+    .btn.small { min-height: 38px; padding: 0 12px; font-size: 14px; border-radius: 10px; }
+    .btn.ghost { border-color: transparent; background: transparent; }
+    .btn svg.i { width: 18px; height: 18px; }
+    .btn:disabled { opacity: .55; cursor: default; }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .link-btn { border: 0; background: none; padding: 0; color: var(--accent-strong); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; font-size: inherit; }
+
+    /* Fields */
+    .field {
+      width: 100%; min-height: 46px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--border-strong);
+      background: var(--surface); outline: none; min-width: 0; font-size: 16px;
+    }
+    textarea.field { padding: 10px 12px; min-height: 84px; resize: vertical; line-height: 1.4; }
+    .field:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+    .field::placeholder { color: var(--faint); }
+    select.field { appearance: none; -webkit-appearance: none; padding-right: 34px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%2385807a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 13px center; }
+    input[type="date"].field { display: block; -webkit-appearance: none; appearance: none; line-height: 44px; }
+    input[type="date"].field::-webkit-date-and-time-value { text-align: left; }
+    .label { display: block; font-size: 13.5px; font-weight: 600; color: var(--muted); margin-bottom: 6px; }
+    .label .opt { font-weight: 500; color: var(--faint); }
+    .fgroup + .fgroup, .dlg-body .fgroup:not(:first-child) { margin-top: 14px; }
+    .dlg-body .sect-title + .fgroup { margin-top: 0; }
+    .frow { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    @media (max-width: 520px) { .frow.stack-sm { grid-template-columns: minmax(0, 1fr); } }
+    .fhint { color: var(--faint); font-size: 12.5px; margin-top: 5px; }
+    .ferr { color: var(--danger); font-size: 13px; margin-top: 5px; }
+    .field[aria-invalid="true"] { border-color: var(--danger); }
+    .with-clear { position: relative; }
+    .with-clear .clear { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 38px; height: 38px; border: 0; background: transparent; color: var(--faint); border-radius: 10px; display: grid; place-items: center; }
+    .with-unit { position: relative; }
+    .with-unit .field { padding-right: 70px; }
+    .with-unit .unit { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--faint); font-size: 14px; pointer-events: none; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .chip { border: 1px solid var(--border-strong); background: var(--surface); border-radius: 99px; min-height: 36px; padding: 0 12px; font-size: 13.5px; font-weight: 600; color: var(--muted); }
+    .chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--text); }
+    .sect-title { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--faint); font-weight: 700; margin: 22px 0 10px; }
+    .sect-title:first-child { margin-top: 0; }
+
+    /* Segmented control */
+    .seg { display: inline-flex; padding: 3px; gap: 3px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); max-width: 100%; }
+    .seg button { border: 0; background: transparent; min-height: 38px; padding: 0 12px; border-radius: 9px; font-size: 14px; font-weight: 600; color: var(--muted); white-space: nowrap; flex: 1; }
+    .seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+    .seg.full { display: flex; width: 100%; }
+    .seg.mini button { min-height: 32px; padding: 0 10px; font-size: 13px; }
+
+    /* Rows */
+    .rows { list-style: none; margin: 0; padding: 0; }
+    .rows.cards { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+    .row {
+      display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; border: 0; background: transparent; color: inherit;
+      padding: 10px 8px; margin: 0 -8px; width: calc(100% + 16px); border-radius: 12px; min-height: 60px;
+    }
+    .row:hover { background: var(--surface-2); }
+    .rows:not(.cards) li + li { border-top: 1px solid var(--border); }
+    .rows.cards .row { margin: 0; width: 100%; background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow); padding: 10px 12px; min-height: 70px; border-radius: 14px; }
+    .rows.cards .row:hover { border-color: var(--border-strong); }
+    .thumb { width: 46px; height: 46px; border-radius: 12px; flex: none; overflow: hidden; display: grid; place-items: center; background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); }
+    .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .thumb svg.i { width: 22px; height: 22px; stroke-width: 1.8; }
+    .row-main { flex: 1; min-width: 0; }
+    .row-main .nm { font-weight: 600; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .row-main .meta { font-size: 13px; color: var(--muted); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .row-right { text-align: right; flex: none; max-width: 48%; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+    .row-right .dt { font-size: 12px; color: var(--faint); white-space: nowrap; }
+    .pill { display: inline-block; font-size: 12.5px; font-weight: 700; padding: 3px 9px; border-radius: 99px; white-space: nowrap; background: var(--ok-soft); color: var(--ok); }
+    .pill.soon { background: var(--warn-soft); color: var(--warn); }
+    .pill.urgent { background: var(--danger-soft); color: var(--danger); }
+    .pill.off { background: var(--surface-2); color: var(--muted); }
+    .pill.ret { background: var(--accent-soft); color: var(--accent-strong); }
+    .row.expired .thumb { filter: grayscale(1); opacity: .7; }
+    .row.expired .nm { color: var(--muted); }
+
+    /* List toolbar */
+    .toolbar { display: grid; gap: 10px; margin-bottom: 12px; }
+    .search { position: relative; }
+    .search svg.i { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: var(--faint); pointer-events: none; }
+    .search .field { padding-left: 42px; }
+    .filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+    .filters .seg { grid-column: 1 / -1; width: 100%; }
+    .count-line { font-size: 13px; color: var(--muted); margin: 0 2px 8px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 32px; }
+    .count-line select { border: 0; background: transparent; color: var(--muted); font-size: 13px; font-weight: 600; min-height: 32px; padding: 0 4px; }
+
+    /* Empty state */
+    .empty { text-align: center; padding: 30px 20px 26px; }
+    .empty .art { width: 80px; height: 80px; margin: 0 auto 14px; border-radius: 24px; background: var(--accent-soft); color: var(--accent-strong); display: grid; place-items: center; }
+    .empty .art svg.i { width: 40px; height: 40px; stroke-width: 1.6; }
+    .empty h2 { margin: 0 0 6px; font-size: 19px; }
+    .empty p { margin: 0 auto 18px; max-width: 380px; color: var(--muted); font-size: 14.5px; }
+    .empty .btn-row { justify-content: center; }
+    .empty ul { text-align: left; max-width: 340px; margin: 0 auto 18px; padding: 0; list-style: none; color: var(--muted); font-size: 14px; }
+    .empty ul li { display: flex; gap: 10px; align-items: flex-start; padding: 5px 0; }
+    .empty ul svg.i { width: 18px; height: 18px; color: var(--accent-strong); margin-top: 1px; }
+
+    /* Settings */
+    .set-section h2 { font-size: 16px; margin: 0 0 4px; }
+    .set-section > .hint { margin: 0 0 12px; }
+    .kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 14px; font-size: 14px; margin: 0 0 12px; }
+    .kv dt { color: var(--muted); }
+    .kv dd { margin: 0; text-align: right; font-weight: 600; }
+    .meter { height: 8px; border-radius: 99px; background: var(--surface-2); overflow: hidden; margin: 2px 0 12px; }
+    .meter span { display: block; height: 100%; background: var(--accent); border-radius: 99px; min-width: 2px; }
+    .cat-row { display: grid; grid-template-columns: minmax(0, 1fr) 44px; gap: 8px; align-items: center; padding: 4px 0; }
+    .cat-row .field { min-height: 44px; }
+    .about { color: var(--faint); font-size: 13px; text-align: center; margin-top: 22px; }
+
+    /* Dialogs */
+    dialog {
+      border: 0; padding: 0; color: var(--text); background: var(--surface); box-shadow: var(--shadow-lg);
+      width: 100%; max-width: 100%; max-height: 100%; height: 100%; margin: 0; border-radius: 0;
+    }
+    dialog::backdrop { background: rgba(12, 10, 9, 0.55); }
+    dialog[open] { display: flex; flex-direction: column; }
+    .dlg-head { display: flex; align-items: center; gap: 8px; padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 10px max(18px, env(safe-area-inset-left)); border-bottom: 1px solid var(--border); flex: none; }
+    .dlg-head h2 { flex: 1; font-size: 17px; margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .dlg-body { padding: 16px max(18px, env(safe-area-inset-right)) 22px max(18px, env(safe-area-inset-left)); overflow-y: auto; flex: 1; overscroll-behavior: contain; }
+    .dlg-foot { display: flex; gap: 8px; flex-wrap: wrap; padding: 12px max(18px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); border-top: 1px solid var(--border); flex: none; background: var(--surface); }
+    .dlg-foot .spacer { flex: 1; }
+    .dlg-foot .btn.primary { min-width: 110px; }
+    dialog.small { height: auto; max-width: min(440px, calc(100% - 32px)); margin: auto; border-radius: 18px; }
+    dialog.small .dlg-head { padding-top: 10px; }
+    dialog.small .dlg-foot { padding-bottom: 12px; justify-content: flex-end; }
+    .divider { border: 0; border-top: 1px solid var(--border); margin: 18px 0; }
+    .preview-list { list-style: none; padding: 0; margin: 8px 0 0; max-height: 220px; overflow: auto; border: 1px solid var(--border); border-radius: 12px; }
+    .preview-list li { padding: 8px 12px; font-size: 14px; display: flex; justify-content: space-between; gap: 10px; }
+    .preview-list li + li { border-top: 1px solid var(--border); }
+    .preview-list .st { font-size: 12px; font-weight: 700; color: var(--ok); text-transform: uppercase; flex: none; }
+    .preview-list .st.upd { color: var(--warn); }
+    .radio { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border: 1px solid var(--border); border-radius: 12px; cursor: pointer; }
+    .radio + .radio { margin-top: 8px; }
+    .radio input { width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--accent-btn); flex: none; }
+    .radio small { display: block; color: var(--muted); font-size: 13px; }
+    .radio:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+    .errs { color: var(--danger); font-size: 13px; margin: 8px 0 0; padding-left: 18px; }
+
+    /* Editor photos */
+    .ph-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin-bottom: 10px; }
+    .ph-grid:empty { display: none; }
+    .ph { position: relative; border-radius: 12px; overflow: hidden; background: var(--surface-2); border: 1px solid var(--border); aspect-ratio: 1; }
+    .ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .ph .rm { position: absolute; top: 4px; right: 4px; width: 32px; height: 32px; border-radius: 99px; border: 0; background: rgba(0, 0, 0, .62); color: #fff; display: grid; place-items: center; }
+    .ph .rm svg.i { width: 16px; height: 16px; }
+    .ph .kind { position: absolute; left: 4px; bottom: 4px; border: 0; border-radius: 99px; background: rgba(0, 0, 0, .62); color: #fff; font-size: 11.5px; font-weight: 700; min-height: 28px; padding: 0 9px; }
+    .ph.busy { display: grid; place-items: center; color: var(--muted); font-size: 12px; }
+    .add-ph { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .add-ph label.btn { cursor: pointer; position: relative; }
+    .add-ph input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+    .add-ph label.btn:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .summary { display: grid; gap: 4px; padding: 12px 14px; border-radius: 12px; background: var(--surface-2); font-size: 14px; margin-top: 14px; }
+    .summary b { font-weight: 700; }
+
+    /* Detail */
+    .strip { display: flex; gap: 8px; overflow-x: auto; margin: 0 -18px 14px; padding: 0 18px 4px; scroll-snap-type: x mandatory; }
+    .strip button { flex: none; width: 112px; height: 112px; padding: 0; border: 1px solid var(--border); border-radius: 14px; overflow: hidden; background: var(--surface-2); scroll-snap-align: start; position: relative; }
+    .strip img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .strip .tg { position: absolute; left: 5px; bottom: 5px; background: rgba(0, 0, 0, .6); color: #fff; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 99px; }
+    .no-photo { border: 1px dashed var(--border-strong); border-radius: 14px; padding: 14px; color: var(--muted); font-size: 14px; display: flex; gap: 10px; align-items: center; margin-bottom: 14px; }
+    .status-card { border-radius: 14px; padding: 14px; border: 1px solid var(--border); background: var(--surface-2); }
+    .status-card + .status-card { margin-top: 10px; }
+    .status-card .top-line { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+    .status-card .t { font-size: 13px; color: var(--muted); font-weight: 600; }
+    .status-card .v { font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+    .status-card .sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
+    .bar { height: 8px; border-radius: 99px; background: var(--border); overflow: hidden; margin-top: 10px; }
+    .bar span { display: block; height: 100%; background: var(--ok); border-radius: 99px; }
+    .bar.soon span { background: var(--warn); }
+    .bar.urgent span { background: var(--danger); }
+    .facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0; margin: 14px 0 0; font-size: 14.5px; }
+    .facts dt, .facts dd { padding: 9px 0; border-top: 1px solid var(--border); margin: 0; }
+    .facts dt { color: var(--muted); padding-right: 14px; }
+    .facts dd { text-align: right; font-weight: 600; overflow-wrap: anywhere; }
+    .facts dd.notes { grid-column: 1 / -1; text-align: left; font-weight: 400; white-space: pre-wrap; border-top: 0; padding-top: 0; color: var(--muted); }
+    .copy { border: 0; background: none; color: var(--accent-strong); padding: 0 0 0 6px; vertical-align: -3px; min-height: 0; }
+    .copy svg.i { width: 16px; height: 16px; }
+    .detail-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 16px; }
+    .detail-actions .btn.wide { grid-column: 1 / -1; }
+
+    /* Viewer */
+    dialog.viewer { background: #000; color: #fff; }
+    dialog.viewer::backdrop { background: #000; }
+    .v-stage { position: relative; flex: 1; overflow: hidden; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+    .v-stage img { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; will-change: transform; -webkit-user-drag: none; }
+    .v-bar { display: flex; align-items: center; gap: 4px; padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 8px max(8px, env(safe-area-inset-left)); flex: none; }
+    .v-bar.bottom { padding: 8px max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); justify-content: center; }
+    .v-bar .t { flex: 1; font-size: 14px; color: #d6d3d1; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .v-btn { width: 44px; height: 44px; border-radius: 12px; border: 0; background: rgba(255, 255, 255, .1); color: #fff; display: grid; place-items: center; flex: none; }
+    .v-btn:disabled { opacity: .35; }
+    .v-btn:focus-visible { outline: 2px solid #fff; }
+
+    /* Info sheet */
+    .info h3 { font-size: 15px; margin: 18px 0 6px; }
+    .info h3:first-child { margin-top: 0; }
+    .info p, .info li { font-size: 14.5px; color: var(--muted); }
+    .info p { margin: 0 0 8px; }
+    .info ul { padding-left: 20px; margin: 0 0 8px; }
+    .info .note { background: var(--surface-2); border-radius: 12px; padding: 12px 14px; font-size: 13.5px; color: var(--muted); margin-top: 16px; }
+    .info .src { font-size: 13px; }
+    .info .src li { color: var(--faint); }
+
+    /* Toast */
+    .toast {
+      position: fixed; z-index: 100; left: 50%; transform: translateX(-50%);
+      bottom: calc(var(--tabbar-h) + 88px + env(safe-area-inset-bottom)); max-width: calc(100% - 32px); width: max-content;
+      display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; min-height: 50px;
+      background: var(--text); color: var(--bg); border-radius: 14px; box-shadow: var(--shadow-lg); font-size: 14.5px;
+    }
+    .toast button { border: 0; background: transparent; color: #e7e5e4; font-weight: 700; min-height: 40px; padding: 0 12px; border-radius: 8px; text-decoration: underline; text-underline-offset: 2px; }
+    .toast:not(:has(button:not([hidden]))) { padding-right: 16px; }
+    @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .toast button { color: #292524; } }
+    :root[data-theme="dark"] .toast button { color: #292524; }
+    body:has(dialog[open]) .toast { bottom: calc(88px + env(safe-area-inset-bottom)); }
+
+    /* Desktop */
+    @media (min-width: 860px) {
+      :root { --tabbar-h: 0px; }
+      .wrap { padding-top: 24px; padding-bottom: 56px; }
+      .tabbar, .fab { display: none; }
+      .top-tabs { display: inline-flex; }
+      .btn.add-top { display: inline-flex; }
+      .hub-link { display: inline-flex; width: auto; padding: 0 14px 0 12px; gap: 8px; font-weight: 600; font-size: 14px; }
+      .hub-link span { display: inline; }
+      .brand { flex: 0 1 auto; margin-right: auto; }
+      .overview-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+      .overview-grid > .span { grid-column: 1 / -1; }
+      .overview-grid.stack > * + * { margin-top: 0; }
+      .toolbar { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+      .filters { display: flex; }
+      .filters select.field { width: auto; min-width: 150px; max-width: 220px; }
+      .filters .seg { width: auto; }
+      .rows.cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .settings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+      .settings-grid.stack > * + * { margin-top: 0; }
+      dialog:not(.viewer) { height: auto; max-height: min(880px, calc(100% - 48px)); max-width: 580px; margin: auto; border-radius: 20px; }
+      .toast, body:has(dialog[open]) .toast { bottom: 24px; }
+    }
+    @media (max-width: 360px) {
+      .stats > div { padding: 12px 9px; }
+      .stats .lbl { font-size: 10.5px; }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      dialog[open]:not(.viewer) { animation: rise .18s ease-out; }
+      @keyframes rise { from { transform: translateY(14px); opacity: .4; } to { transform: none; opacity: 1; } }
+    }
+  </style>
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 14.1A8.5 8.5 0 1 1 9.9 3.5a6.6 6.6 0 0 0 10.6 10.6z"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></symbol>
+    <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M6.5 2h11A1.5 1.5 0 0 1 19 3.5V22l-3-2-2 2-2-2-2 2-2-2-3 2V3.5A1.5 1.5 0 0 1 6.5 2z"/><path d="m9 10 2 2 4-4"/><path d="M9 16h6"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+    <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="16.5" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M5 21h14"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8a2 2 0 0 1 2-2h1.5l1.5-2h6l1.5 2H18a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2.5"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.5"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></symbol>
+    <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-box" viewBox="0 0 24 24"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/></symbol>
+    <symbol id="i-return" viewBox="0 0 24 24"><path d="M9 10 4 15l5 5"/><path d="M20 4v7a4 4 0 0 1-4 4H4"/></symbol>
+    <symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol>
+    <!-- category icons -->
+    <symbol id="c-electronics" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2.5"/><path d="M11 18h2"/></symbol>
+    <symbol id="c-appliances" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2.5"/><circle cx="12" cy="13" r="4.5"/><path d="M8 5.5h.01M11 5.5h.01"/></symbol>
+    <symbol id="c-furniture" viewBox="0 0 24 24"><path d="M5 11V7a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v4"/><path d="M3 13a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM6 19v2M18 19v2"/></symbol>
+    <symbol id="c-clothing" viewBox="0 0 24 24"><path d="M8 3 3 6l2 5 2-1v11h10V10l2 1 2-5-5-3a4 4 0 0 1-8 0z"/></symbol>
+    <symbol id="c-tools" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0 5 5L21 13l-8 8-3-3 8-8M14.7 6.3 11 2.6 6.4 7.2l3.7 3.7"/><path d="M3 21l6-6"/></symbol>
+    <symbol id="c-other" viewBox="0 0 24 24"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/></symbol>
+  </svg>
+
+  <div class="wrap">
+    <header class="top">
+      <div class="brand">
+        <img src="icons/favicon.svg" alt="" width="36" height="36">
+        <div>
+          <h1>Warranty Vault</h1>
+          <p>Receipts &amp; warranties, only on this device</p>
+        </div>
+      </div>
+      <nav class="top-tabs" aria-label="Sections">
+        <button type="button" data-tab="overview">Overview</button>
+        <button type="button" data-tab="items">Items</button>
+        <button type="button" data-tab="settings">Settings</button>
+      </nav>
+      <button type="button" class="btn primary add-top" data-action="add"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Add item</button>
+      <a class="icon-btn hub-link" href="https://afonsobranco.github.io/" title="All tools" aria-label="All tools"><svg class="i" aria-hidden="true"><use href="#i-grid"/></svg><span>All tools</span></a>
+      <button type="button" class="icon-btn" id="theme-btn" aria-label="Switch to dark mode"><svg class="i" aria-hidden="true"><use href="#i-moon"/></svg></button>
+    </header>
+
+    <div id="storage-banner" class="banner warn" role="alert" hidden>
+      <span id="storage-banner-text">This browser isn't letting the app save. Changes may be lost; export a backup in Settings.</span>
+    </div>
+
+    <main>
+      <!-- Overview -->
+      <section id="view-overview" aria-labelledby="h-overview" hidden>
+        <h2 id="h-overview" class="sr-only">Overview</h2>
+        <div id="overview-empty"></div>
+        <div id="overview-content" class="stack overview-grid">
+          <div id="banners" class="span stack" hidden></div>
+          <div class="card stats span" id="stats" aria-live="polite"></div>
+          <section class="card card-pad" aria-labelledby="h-returns">
+            <div class="card-h"><h2 id="h-returns">Return windows closing</h2><span class="aside" id="returns-aside"></span></div>
+            <ul class="rows" id="returns"></ul>
+          </section>
+          <section class="card card-pad" aria-labelledby="h-ending">
+            <div class="card-h">
+              <h2 id="h-ending">Warranties ending</h2>
+              <div class="seg mini" role="group" aria-label="Time window" id="ending-seg">
+                <button type="button" data-days="30">30 days</button>
+                <button type="button" data-days="90">90 days</button>
+              </div>
+            </div>
+            <ul class="rows" id="ending"></ul>
+          </section>
+        </div>
+      </section>
+
+      <!-- Items -->
+      <section id="view-items" aria-labelledby="h-items" hidden>
+        <h2 id="h-items" class="sr-only">Items</h2>
+        <div id="items-empty"></div>
+        <div id="items-content">
+          <div class="toolbar">
+            <div class="search">
+              <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
+              <label for="q" class="sr-only">Search items</label>
+              <input id="q" class="field" type="search" placeholder="Search name, store, serial, notes" autocomplete="off" enterkeyhint="search">
+            </div>
+            <div class="filters">
+              <label class="sr-only" for="f-cat">Category</label>
+              <select id="f-cat" class="field"></select>
+              <label class="sr-only" for="f-store">Store</label>
+              <select id="f-store" class="field"></select>
+              <div class="seg" role="group" aria-label="Warranty status" id="f-state">
+                <button type="button" data-state="active">Active</button>
+                <button type="button" data-state="expired">Expired</button>
+                <button type="button" data-state="all">All</button>
+              </div>
+            </div>
+          </div>
+          <div class="count-line">
+            <span id="count-line" aria-live="polite"></span>
+            <label><span class="sr-only">Sort by</span>
+              <select id="f-sort">
+                <option value="ending">Sort: warranty ending</option>
+                <option value="recent">Sort: recently bought</option>
+                <option value="name">Sort: name</option>
+                <option value="price">Sort: price</option>
+              </select>
+            </label>
+          </div>
+          <ul class="rows cards" id="item-list"></ul>
+        </div>
+      </section>
+
+      <!-- Settings -->
+      <section id="view-settings" aria-labelledby="h-settings" hidden>
+        <h2 id="h-settings" class="sr-only">Settings</h2>
+        <div class="stack settings-grid">
+          <section class="card card-pad set-section" aria-labelledby="h-backup">
+            <h2 id="h-backup">Backup</h2>
+            <p class="hint">Everything lives only in this browser on this device. If the phone is lost or the site data is cleared, it's gone, so keep a backup file somewhere safe (cloud drive, email to yourself). One ZIP file holds every item and photo. <span id="last-backup"></span></p>
+            <div class="btn-row">
+              <button type="button" class="btn primary" id="export-zip"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg>Export backup</button>
+              <button type="button" class="btn" id="share-zip" hidden><svg class="i" aria-hidden="true"><use href="#i-share"/></svg>Share backup</button>
+              <button type="button" class="btn" id="import-zip"><svg class="i" aria-hidden="true"><use href="#i-upload"/></svg>Import backup</button>
+            </div>
+            <input type="file" id="import-file" accept=".zip,application/zip,application/x-zip-compressed" hidden>
+            <p class="hint small" id="zip-note" style="margin:10px 0 0">The ZIP tool (JSZip 3.10.1) is the only file the app ever downloads, and it is kept for offline use.</p>
+          </section>
+
+          <section class="card card-pad set-section" aria-labelledby="h-cal">
+            <h2 id="h-cal">Calendar reminders</h2>
+            <p class="hint">Add warranty and return deadlines to your phone's calendar, with alerts at 9:00. Re-exporting updates the same events instead of duplicating them.</p>
+            <div class="frow stack-sm">
+              <div>
+                <label class="label" for="al-warranty">Before a warranty ends</label>
+                <select id="al-warranty" class="field">
+                  <option value="">No alert</option>
+                  <option value="7">1 week</option>
+                  <option value="30">30 days</option>
+                  <option value="30,7">30 days and 1 week</option>
+                  <option value="60,14">60 days and 2 weeks</option>
+                </select>
+              </div>
+              <div>
+                <label class="label" for="al-return">Before a return window closes</label>
+                <select id="al-return" class="field">
+                  <option value="">No alert</option>
+                  <option value="1">1 day</option>
+                  <option value="2">2 days</option>
+                  <option value="3">3 days</option>
+                  <option value="5,1">5 days and 1 day</option>
+                </select>
+              </div>
+            </div>
+            <div class="btn-row" style="margin-top:12px">
+              <button type="button" class="btn" id="export-ics"><svg class="i" aria-hidden="true"><use href="#i-cal"/></svg>Add all to calendar (.ics)</button>
+            </div>
+            <p class="hint small" id="ics-note" style="margin:8px 0 0"></p>
+          </section>
+
+          <section class="card card-pad set-section" aria-labelledby="h-storage">
+            <h2 id="h-storage">Storage</h2>
+            <p class="hint">Photos are shrunk on the device (longest side 1600 px, JPEG) and kept in this browser's database.</p>
+            <dl class="kv" id="storage-kv"></dl>
+            <div class="meter" id="storage-meter" hidden><span></span></div>
+            <p class="hint small" id="persist-note" style="margin:0 0 10px"></p>
+            <div class="btn-row"><button type="button" class="btn small" id="persist-btn" hidden><svg class="i" aria-hidden="true"><use href="#i-shield"/></svg>Protect from clean-up</button></div>
+          </section>
+
+          <section class="card card-pad set-section" aria-labelledby="h-rights">
+            <h2 id="h-rights">Defaults &amp; your rights</h2>
+            <p class="hint">New items start with the Portuguese legal defaults: 3 years for new goods, 18 months for used goods when agreed with the seller, and 14 days to withdraw from online purchases. You can change them on each item.</p>
+            <button type="button" class="btn small" data-action="info"><svg class="i" aria-hidden="true"><use href="#i-info"/></svg>About the legal guarantee</button>
+          </section>
+
+          <section class="card card-pad set-section" aria-labelledby="h-cats">
+            <h2 id="h-cats">Categories</h2>
+            <p class="hint">Rename, add or remove categories. Removing one moves its items to Other.</p>
+            <div id="cats"></div>
+            <div class="btn-row" style="margin-top:10px"><button type="button" class="btn small" id="cat-add"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Add category</button></div>
+          </section>
+
+          <section class="card card-pad set-section" aria-labelledby="h-look">
+            <h2 id="h-look">Appearance</h2>
+            <div class="seg" role="group" aria-label="Theme" id="theme-seg">
+              <button type="button" data-theme-choice="system">System</button>
+              <button type="button" data-theme-choice="light">Light</button>
+              <button type="button" data-theme-choice="dark">Dark</button>
+            </div>
+          </section>
+
+          <section class="card card-pad set-section" aria-labelledby="h-data">
+            <h2 id="h-data">Data</h2>
+            <p class="hint">Start over: removes every item, photo and setting from this device.</p>
+            <div class="btn-row">
+              <button type="button" class="btn small" data-action="examples">Load examples</button>
+              <button type="button" class="btn small danger" id="wipe"><svg class="i" aria-hidden="true"><use href="#i-trash"/></svg>Delete everything</button>
+            </div>
+          </section>
+        </div>
+        <p class="about">Warranty Vault · works offline · no accounts, no tracking<br><a href="https://github.com/afonsobranco/warranty-vault" rel="noopener">Source on GitHub</a></p>
+      </section>
+    </main>
+  </div>
+
+  <nav class="tabbar" aria-label="Sections">
+    <button type="button" data-tab="overview"><svg class="i" aria-hidden="true"><use href="#i-home"/></svg>Overview</button>
+    <button type="button" data-tab="items"><svg class="i" aria-hidden="true"><use href="#i-receipt"/></svg>Items</button>
+    <button type="button" data-tab="settings"><svg class="i" aria-hidden="true"><use href="#i-gear"/></svg>Settings</button>
+  </nav>
+  <button type="button" class="fab" data-action="add" aria-label="Add item"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></button>
+
+  <!-- Item detail -->
+  <dialog id="detail" aria-labelledby="dt-title">
+    <div class="dlg-head">
+      <h2 id="dt-title">Item</h2>
+      <button type="button" class="icon-btn plain" id="dt-edit" aria-label="Edit item"><svg class="i" aria-hidden="true"><use href="#i-edit"/></svg></button>
+      <button type="button" class="icon-btn plain" data-close aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="dlg-body" id="dt-body"></div>
+  </dialog>
+
+  <!-- Add / edit -->
+  <dialog id="editor" aria-labelledby="ed-title">
+    <form id="ed-form" method="dialog" novalidate style="display:contents">
+      <div class="dlg-head">
+        <h2 id="ed-title">Add item</h2>
+        <button type="button" class="icon-btn plain" data-close aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="dlg-body">
+        <h3 class="sect-title">Photos of the receipt and product</h3>
+        <div class="ph-grid" id="ed-photos" aria-live="polite"></div>
+        <div class="add-ph">
+          <label class="btn"><svg class="i" aria-hidden="true"><use href="#i-camera"/></svg>Take photo<input type="file" id="ed-cam" accept="image/*" capture="environment"></label>
+          <label class="btn"><svg class="i" aria-hidden="true"><use href="#i-image"/></svg>From gallery<input type="file" id="ed-gal" accept="image/*" multiple></label>
+        </div>
+        <div class="fhint" id="ed-ph-hint">Tip: photograph the receipt flat, in good light. Thermal receipts fade, so a photo is worth having.</div>
+
+        <h3 class="sect-title">Item</h3>
+        <div class="fgroup">
+          <label class="label" for="ed-name">Name</label>
+          <input id="ed-name" class="field" type="text" required maxlength="120" autocomplete="off" autocapitalize="sentences" enterkeyhint="next" placeholder="Washing machine, headphones, sofa…" aria-describedby="ed-name-err">
+          <div class="ferr" id="ed-name-err" hidden></div>
+        </div>
+        <div class="fgroup frow">
+          <div>
+            <label class="label" for="ed-store">Store <span class="opt">(optional)</span></label>
+            <input id="ed-store" class="field" type="text" maxlength="80" autocomplete="off" autocapitalize="words" list="store-list" enterkeyhint="next" placeholder="Worten, IKEA…">
+            <datalist id="store-list"></datalist>
+          </div>
+          <div>
+            <label class="label" for="ed-cat">Category</label>
+            <select id="ed-cat" class="field"></select>
+          </div>
+        </div>
+        <div class="fgroup frow">
+          <div>
+            <label class="label" for="ed-price">Price <span class="opt">(€, optional)</span></label>
+            <input id="ed-price" class="field" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="next" placeholder="0,00" aria-describedby="ed-price-err">
+          </div>
+          <div>
+            <label class="label" for="ed-date">Purchase date</label>
+            <input id="ed-date" class="field" type="date" required aria-describedby="ed-date-err">
+          </div>
+        </div>
+        <div class="ferr" id="ed-price-err" hidden></div>
+        <div class="ferr" id="ed-date-err" hidden></div>
+
+        <h3 class="sect-title">Returns</h3>
+        <div class="fgroup">
+          <span class="label" id="ed-channel-l">Bought</span>
+          <div class="seg full" role="group" aria-labelledby="ed-channel-l" id="ed-channel">
+            <button type="button" data-v="store">In a shop</button>
+            <button type="button" data-v="online">Online / by phone</button>
+          </div>
+        </div>
+        <div class="fgroup frow" id="ed-online" hidden>
+          <div>
+            <label class="label" for="ed-delivery">Delivered on <span class="opt">(optional)</span></label>
+            <input id="ed-delivery" class="field" type="date" aria-describedby="ed-delivery-err">
+          </div>
+          <div>
+            <label class="label" for="ed-withdrawal">Right of withdrawal</label>
+            <div class="with-unit"><input id="ed-withdrawal" class="field" type="number" inputmode="numeric" min="0" max="365" step="1"><span class="unit">days</span></div>
+          </div>
+        </div>
+        <div class="ferr" id="ed-delivery-err" hidden></div>
+        <div class="fhint" id="ed-online-hint" hidden>Online and phone purchases can be returned within 14 days of delivery without giving a reason (DL 24/2014). Leave "Delivered on" empty if it arrived the day you bought it.</div>
+        <div class="fgroup">
+          <label class="label" for="ed-return">Store return window <span class="opt">(optional)</span></label>
+          <div class="with-unit"><input id="ed-return" class="field" type="number" inputmode="numeric" min="0" max="3650" step="1" placeholder="e.g. 30"><span class="unit">days</span></div>
+          <div class="chips" id="ed-return-chips">
+            <button type="button" class="chip" data-v="15">15 days</button>
+            <button type="button" class="chip" data-v="30">30 days</button>
+            <button type="button" class="chip" data-v="60">60 days</button>
+            <button type="button" class="chip" data-v="0">None</button>
+          </div>
+          <div class="fhint">The shop's own goodwill policy, from the purchase date. Check the receipt.</div>
+        </div>
+
+        <h3 class="sect-title">Warranty</h3>
+        <div class="fgroup">
+          <span class="label" id="ed-cond-l">Condition</span>
+          <div class="seg full" role="group" aria-labelledby="ed-cond-l" id="ed-cond">
+            <button type="button" data-v="new">New</button>
+            <button type="button" data-v="used">Used</button>
+          </div>
+        </div>
+        <div class="fgroup">
+          <label class="label" for="ed-months">Warranty length</label>
+          <div class="with-unit"><input id="ed-months" class="field" type="number" inputmode="numeric" min="0" max="600" step="1" aria-describedby="ed-months-hint"><span class="unit">months</span></div>
+          <div class="chips" id="ed-month-chips">
+            <button type="button" class="chip" data-v="12">1 year</button>
+            <button type="button" class="chip" data-v="18">18 months</button>
+            <button type="button" class="chip" data-v="24">2 years</button>
+            <button type="button" class="chip" data-v="36">3 years</button>
+            <button type="button" class="chip" data-v="60">5 years</button>
+          </div>
+          <div class="fhint" id="ed-months-hint"></div>
+        </div>
+        <div class="fgroup">
+          <label class="label" for="ed-ext">Extended warranty until <span class="opt">(optional)</span></label>
+          <div class="with-clear">
+            <input id="ed-ext" class="field" type="date">
+            <button type="button" class="clear" id="ed-ext-clear" aria-label="Clear extended warranty date" hidden><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+          </div>
+          <div class="fhint">From the brand or a paid extension. The later of the two dates counts.</div>
+        </div>
+        <div class="summary" id="ed-summary" aria-live="polite"></div>
+
+        <h3 class="sect-title">Details</h3>
+        <div class="fgroup">
+          <label class="label" for="ed-serial">Serial number <span class="opt">(optional)</span></label>
+          <input id="ed-serial" class="field" type="text" maxlength="120" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="next">
+        </div>
+        <div class="fgroup">
+          <label class="label" for="ed-notes">Notes <span class="opt">(optional)</span></label>
+          <textarea id="ed-notes" class="field" maxlength="4000" placeholder="Order number, model, where the box is…"></textarea>
+        </div>
+      </div>
+      <div class="dlg-foot">
+        <button type="button" class="btn danger" id="ed-delete"><svg class="i" aria-hidden="true"><use href="#i-trash"/></svg>Delete</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn" data-close>Cancel</button>
+        <button type="submit" class="btn primary" id="ed-save">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Photo viewer -->
+  <dialog id="viewer" class="viewer" aria-label="Photo viewer">
+    <div class="v-bar">
+      <button type="button" class="v-btn" data-close aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+      <span class="t" id="v-title"></span>
+      <button type="button" class="v-btn" id="v-share" aria-label="Share photo" hidden><svg class="i" aria-hidden="true"><use href="#i-share"/></svg></button>
+      <button type="button" class="v-btn" id="v-save" aria-label="Save photo"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg></button>
+    </div>
+    <div class="v-stage" id="v-stage"><img id="v-img" alt=""></div>
+    <div class="v-bar bottom">
+      <button type="button" class="v-btn" id="v-prev" aria-label="Previous photo"><svg class="i" aria-hidden="true"><use href="#i-left"/></svg></button>
+      <button type="button" class="v-btn" id="v-out" aria-label="Zoom out"><svg class="i" aria-hidden="true"><use href="#i-minus"/></svg></button>
+      <button type="button" class="v-btn" id="v-in" aria-label="Zoom in"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></button>
+      <button type="button" class="v-btn" id="v-next" aria-label="Next photo"><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></button>
+    </div>
+  </dialog>
+
+  <!-- Import preview -->
+  <dialog id="import-dlg" aria-labelledby="im-title">
+    <div class="dlg-head">
+      <h2 id="im-title">Import backup</h2>
+      <button type="button" class="icon-btn plain" data-close aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="dlg-body" id="im-body"></div>
+    <div class="dlg-foot">
+      <span class="spacer"></span>
+      <button type="button" class="btn" data-close>Cancel</button>
+      <button type="button" class="btn primary" id="im-go">Import</button>
+    </div>
+  </dialog>
+
+  <!-- Legal info -->
+  <dialog id="info-dlg" aria-labelledby="in-title">
+    <div class="dlg-head">
+      <h2 id="in-title">Warranties in Portugal</h2>
+      <button type="button" class="icon-btn plain" data-close aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="dlg-body info">
+      <h3>New goods: 3 years</h3>
+      <p>For goods bought from a business from 1 January 2022, the seller is responsible for any lack of conformity that shows up within <strong>3 years of delivery</strong> (Decreto-Lei 84/2021, art. 12). Purchases before 2022 follow the old rule of 2 years (DL 67/2003).</p>
+      <ul>
+        <li>In the first 2 years a fault is presumed to have existed at delivery; in the third year you may need to show it did.</li>
+        <li>You can ask for a repair or replacement, and in some cases a price reduction or refund.</li>
+        <li>This is the seller's legal guarantee. A brand's commercial warranty is extra and can't take it away.</li>
+      </ul>
+      <h3>Used goods: 18 months if agreed</h3>
+      <p>For used goods the 3 years can be reduced to <strong>18 months</strong>, but only by agreement between you and the seller. Without that agreement the 3 years apply. Refurbished goods sold as such keep the full 3 years.</p>
+      <h3>Online purchases: 14 days to change your mind</h3>
+      <p>Goods bought at a distance (online, by phone, by catalogue) can usually be returned within <strong>14 days</strong> without giving a reason (DL 24/2014, art. 10), counted from the day you receive them. There are exceptions, such as made-to-order or sealed hygiene goods once opened.</p>
+      <h3>Shop return windows</h3>
+      <p>In a physical shop there is no legal right to return an item that works. Many shops offer 15 or 30 days anyway; that is their own policy, so check the receipt and add it to the item.</p>
+      <h3>Keep the proof</h3>
+      <p>Keep the receipt or invoice for the whole warranty. Ink on thermal till receipts fades, which is why a photo helps.</p>
+      <div class="note"><strong>General information, not legal advice.</strong> It summarises the rules as of 2026 and leaves out exceptions. For a specific case, ask the seller, the Livro de Reclamações, DECO or a consumer arbitration centre.</div>
+      <h3 style="margin-top:18px">Sources</h3>
+      <ul class="src">
+        <li><a href="https://diariodarepublica.pt/dr/detalhe/decreto-lei/84-2021-172938301" rel="noopener" target="_blank">Decreto-Lei 84/2021, Diário da República</a></li>
+        <li><a href="https://diariodarepublica.pt/dr/legislacao-consolidada/decreto-lei/2014-57580075" rel="noopener" target="_blank">Decreto-Lei 24/2014 (consolidated), Diário da República</a></li>
+        <li><a href="https://www.deco.proteste.pt/info/institucional/formulario-de-livre-resolucao" rel="noopener" target="_blank">DECO PROteste: right of withdrawal</a></li>
+      </ul>
+    </div>
+  </dialog>
+
+  <!-- Confirm -->
+  <dialog id="confirm-dlg" class="small" aria-labelledby="cf-title" aria-describedby="cf-text">
+    <div class="dlg-head"><h2 id="cf-title">Are you sure?</h2></div>
+    <div class="dlg-body"><p id="cf-text" style="margin:0"></p></div>
+    <div class="dlg-foot">
+      <button type="button" class="btn" id="cf-no">Cancel</button>
+      <button type="button" class="btn primary" id="cf-yes">OK</button>
+    </div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden><span id="toast-text"></span><button type="button" id="toast-btn" hidden>Undo</button></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
