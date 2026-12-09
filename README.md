@@ -37,6 +37,12 @@ Sources checked in December 2026:
 
 The info sheet in the app gives this as general information, not legal advice.
 
+## Google Drive sync
+
+Optional, off until you connect it from the sync chip in the header. It uses the shared [Tuna Sync](https://github.com/afonsobranco/afonsobranco.github.io/tree/main/sync) module from the hub, which keeps a copy in your own Google Drive (the hidden app folder) and nowhere else. Every photo is stored there as its own file, named by its SHA-256, so a photo is uploaded once and an edit uploads only the small JSON. If both devices changed, the app asks which version to keep. The app works the same without it, offline, or if the sync script can't load. The manual backup is unchanged.
+
+Synced: items, categories, reminder alarms, and every receipt and product photo (with its thumbnail). Not synced: theme, filters, the last-backup date. "Delete everything" also empties the Drive copy while sync is on (the dialog says so).
+
 ## Privacy and storage
 
 - Items and photos are kept in IndexedDB, in a database named `warranty-vault`. Small settings are kept in `localStorage` under keys prefixed `warranty-vault-` (the origin is shared with the other tools on afonsobranco.github.io).

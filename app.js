@@ -30,17 +30,24 @@ let backupInfo = { last: null, snooze: null };
 let dbOK = true;
 
 function defaultSettings() { return { categories: C.DEFAULT_CATEGORIES.map(c => ({ ...c })), alarms: { warranty: [30, 7], ret: [2] } }; }
+function normalizeAlarms(a) {
+  const nums = v => Array.isArray(v) ? v.map(Number).filter(n => Number.isInteger(n) && n > 0 && n <= 365) : null;
+  return { warranty: nums(a && a.warranty) ?? [30, 7], ret: nums(a && a.ret) ?? [2] };
+}
 function loadSettings() {
   const s = lsJSON(K.settings, {});
   settings = defaultSettings();
   if (s.categories) settings.categories = C.normalizeCategories(s.categories);
-  const nums = a => Array.isArray(a) ? a.map(Number).filter(n => Number.isInteger(n) && n > 0 && n <= 365) : null;
-  if (s.alarms) settings.alarms = { warranty: nums(s.alarms.warranty) ?? [30, 7], ret: nums(s.alarms.ret) ?? [2] };
+  if (s.alarms) settings.alarms = normalizeAlarms(s.alarms);
   ui = { ...ui, ...lsJSON(K.ui, {}), q: '' };
   if (![30, 90].includes(ui.endingDays)) ui.endingDays = 30;
   backupInfo = { last: null, snooze: null, ...lsJSON(K.backup, {}) };
 }
-const saveSettings = () => lsSet(K.settings, JSON.stringify(settings));
+const persistSettings = () => lsSet(K.settings, JSON.stringify(settings));
+/* Tells Tuna Sync (Google Drive) that the saved data changed. Pulls from Drive write through
+   persistSettings/DB directly and never call this, so they don't echo back. */
+function syncChanged() { try { window.TunaSync?.changed('warranty-vault'); } catch (e) {} }
+const saveSettings = () => { persistSettings(); syncChanged(); };
 const saveUI = () => lsSet(K.ui, JSON.stringify({ state: ui.state, cat: ui.cat, store: ui.store, sort: ui.sort, endingDays: ui.endingDays }));
 const saveBackupInfo = () => lsSet(K.backup, JSON.stringify(backupInfo));
 
@@ -624,6 +631,7 @@ async function saveEditor() {
   // Kind changes on existing photos are stored on the item; photo records keep blobs only.
   try {
     await DB.saveItem(item, { addPhotos, removePhotoIds: draft.removed });
+    syncChanged();
   } catch (e) {
     toast(e && e.name === 'QuotaExceededError' ? 'The device is out of storage space. Remove some photos and try again.' : 'Could not save: ' + (e && e.message || e));
     return;
@@ -646,6 +654,7 @@ async function deleteItem(id) {
   if (!it) return;
   let removed;
   try { removed = await DB.deleteItem(id); } catch (e) { toast('Could not delete: ' + e.message); return; }
+  syncChanged();
   items = items.filter(i => i.id !== id);
   if ($('#editor').open) $('#editor').close();
   if ($('#detail').open) $('#detail').close();
@@ -653,6 +662,7 @@ async function deleteItem(id) {
   toast(`Deleted ${it.name}`, {
     action: async () => {
       try { await DB.restore({ item: removed.item || it, photos: removed.photos }); } catch (e) { toast('Could not restore: ' + e.message); return; }
+      syncChanged();
       items = [...items.filter(i => i.id !== id), removed.item || it];
       renderAll();
       toast(`Restored ${it.name}`);
@@ -960,6 +970,7 @@ async function runImport() {
     }
     saveSettings();
     await DB.bulkPut(parsed.items, photos, { replace: mode === 'replace', removePhotoIds });
+    syncChanged();
     for (const id of [...removePhotoIds, ...photos.map(p => p.id)]) forgetThumb(id);
     if (mode === 'replace') items = parsed.items;
     else { const m = new Map(items.map(i => [i.id, i])); for (const it of parsed.items) m.set(it.id, it); items = [...m.values()]; }
@@ -1023,6 +1034,7 @@ async function loadExamples() {
     const { item } = C.normalizeItem({ ...d, id, photos: photos.map(p => ({ id: p.id, kind: p.kind, w: p.w, h: p.h, size: p.size })), createdAt: Date.now(), updatedAt: Date.now() }, settings.categories.map(c => c.id));
     await DB.saveItem(item, { addPhotos: photos });
     items.push(item);
+    syncChanged();
   }
   renderAll();
   toast('Examples added. Tap one to see the details.');
@@ -1079,6 +1091,7 @@ function bind() {
       if (n) {
         const moved = items.filter(i => i.category === id).map(i => ({ ...i, category: 'other', updatedAt: Date.now() }));
         for (const it of moved) await DB.saveItem(it);
+        syncChanged();
         items = items.map(i => moved.find(m => m.id === i.id) || i);
       }
       renderAll(); renderSettings();
@@ -1169,9 +1182,11 @@ function bind() {
     if (inp) { inp.focus(); inp.select(); }
   };
   $('#wipe').onclick = async () => {
-    if (!(await confirmBox('Every item, photo and setting on this device will be deleted. Export a backup first if you might want them back. This can\'t be undone.', { title: 'Delete everything?', ok: 'Delete everything', danger: true }))) return;
+    const synced = !!window.TunaSync?.status?.('warranty-vault')?.connected;
+    if (!(await confirmBox(`Every item, photo and setting on this device will be deleted${synced ? ', and in the Google Drive copy too (sync is on)' : ''}. Export a backup first if you might want them back. This can't be undone.`, { title: 'Delete everything?', ok: 'Delete everything', danger: true }))) return;
     try { await DB.clearAll(); } catch (e) { toast('Could not delete: ' + e.message); return; }
     for (const k of Object.values(K)) if (k !== K.theme) lsDel(k);
+    syncChanged();
     for (const id of [...thumbCache.keys()]) forgetThumb(id);
     items = []; loadSettings(); renderAll(); renderSettings();
     toast('Everything was deleted');
@@ -1182,6 +1197,60 @@ function bind() {
   // Day rollover and returning to the app.
   document.addEventListener('visibilitychange', () => { if (!document.hidden && C.todayISO() !== today) renderAll(); });
   window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (TABS.includes(h)) setTab(h, { scroll: false }); });
+}
+
+/* ---------- Drive sync (Tuna Sync) ----------
+   The synced data is the backup's JSON (items, categories, alarms) plus every photo as a Blob.
+   Tuna Sync stores each Blob once in Drive, keyed by its SHA-256, so editing an item's text
+   uploads only the small JSON and a new photo uploads just that photo. */
+async function syncExport() {
+  // Read from IndexedDB (the source of truth), sorted, so the same data always hashes the same.
+  const [raw, recs] = await Promise.all([DB.allItems(), DB.allPhotos()]);
+  const list = raw.slice().sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const wanted = new Set(list.flatMap(i => (i.photos || []).map(p => p.id)));
+  const photos = {};
+  for (const r of recs) if (wanted.has(r.id) && r.blob) photos[r.id] = { blob: r.blob, thumb: r.thumb || null };
+  return { app: C.APP_ID, version: C.DATA_VERSION, categories: settings.categories, alarms: settings.alarms, items: list, photos };
+}
+async function syncImport(d) {
+  const src = d && typeof d === 'object' ? d : { app: C.APP_ID, version: C.DATA_VERSION, items: [] };
+  const blobs = src.photos && typeof src.photos === 'object' ? src.photos : {};
+  const isBlob = v => v instanceof Blob;
+  const names = new Set(Object.keys(blobs).filter(id => isBlob(blobs[id]?.blob)).map(id => `photos/${id}.jpg`));
+  const parsed = C.parseBackup({ ...src, items: Array.isArray(src.items) ? src.items : [] }, names);
+  if (!parsed.items) throw new Error(parsed.errors?.[0] || 'Unreadable Drive copy'); // wrong app/version: keep local data untouched
+  const photos = [];
+  for (const it of parsed.items) for (const p of it.photos) {
+    const b = blobs[p.id];
+    const thumb = isBlob(b.thumb) ? b.thumb : await makeThumb(b.blob).catch(() => b.blob);
+    photos.push({ id: p.id, itemId: it.id, kind: p.kind, blob: b.blob, thumb, w: p.w, h: p.h, size: b.blob.size, createdAt: Date.now() });
+  }
+  await DB.bulkPut(parsed.items, photos, { replace: true });
+  settings.categories = parsed.categories;
+  settings.alarms = normalizeAlarms(src.alarms);
+  persistSettings();
+  for (const id of [...thumbCache.keys()]) forgetThumb(id);
+  items = parsed.items;
+  // The data under the screen was replaced: close anything that was showing or editing the old copy.
+  for (const id of ['editor', 'detail', 'viewer', 'import-dlg']) { const dl = $('#' + id); if (dl && dl.open) dl.close(); }
+  draft = null; pendingImport = null;
+  renderAll();
+  if (tab === 'settings') renderSettings();
+}
+function registerSync() {
+  const ts = window.TunaSync;
+  if (!ts || !ts.register) return; // the shared script didn't load (offline first visit, blocked): the app works as before
+  ts.register({
+    app: 'warranty-vault', title: 'Warranty Vault', schemaVersion: C.DATA_VERSION,
+    exportData: syncExport,
+    importData: syncImport,
+    isEmpty: d => !d || !Array.isArray(d.items) || d.items.length === 0,
+    summarize: d => {
+      const n = Array.isArray(d.items) ? d.items.length : 0;
+      const ph = Array.isArray(d.items) ? d.items.reduce((s, i) => s + (Array.isArray(i.photos) ? i.photos.length : 0), 0) : 0;
+      return `${C.plural(n, 'item')} · ${C.plural(ph, 'photo')}`;
+    },
+  });
 }
 
 /* ---------- Start ---------- */
@@ -1204,6 +1273,7 @@ async function init() {
   setTab(TABS.includes(h) ? h : 'overview', { scroll: false });
   renderAll();
   if (h === 'add' && dbOK) openEditor();
+  if (dbOK) registerSync();
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
